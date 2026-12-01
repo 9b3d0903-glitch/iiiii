@@ -1,0 +1,101 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>夜市撈金魚</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* 版面：燈籠紅招牌與分數列在上，藍色塑膠水盆佔滿其餘空間 */
+:root{--night:#161b2e;--paper:#fff4dc;--lantern:#e8432e;--tub:#1479b8;--gold:#ffc83d;color-scheme:dark;
+--display:"LXGW WenKai TC","Noto Serif TC",serif;--body:"Noto Sans TC",system-ui,sans-serif}
+html,body{height:100%}
+body{background:var(--night);color:var(--paper);font-family:var(--body);overflow:hidden}
+main{box-sizing:border-box;height:100%;max-width:720px;margin:auto;display:flex;flex-direction:column;gap:10px;padding-block:12px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+[hidden]{display:none!important}
+h1{margin:0;font:700 28px/1.2 var(--display);color:var(--gold);letter-spacing:.08em}
+.bar{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:15px;font-variant-numeric:tabular-nums}
+.bar b{font-size:20px;color:var(--gold)}
+.meter{display:flex;align-items:center;gap:10px;font-size:14px}
+.track{flex:1;height:10px;background:#ffffff22;border-radius:5px;overflow:hidden}
+#hp{height:100%;width:100%;background:var(--paper)}
+.stage{position:relative;flex:1;min-height:0;border:8px solid var(--lantern);border-radius:28px;overflow:hidden;background:var(--tub)}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:none;display:block}
+.panel{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:16px;background:#161b2ed9;overflow:auto}
+.panel h2{margin:0;font:700 30px var(--display)}
+.panel p{margin:0;max-width:26em;line-height:1.7}
+button{font:700 18px var(--body);padding:12px 32px;border:0;border-radius:999px;background:var(--gold);color:var(--night);cursor:pointer}
+button:focus-visible{outline:3px solid var(--paper);outline-offset:3px}
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@700&family=Noto+Sans+TC:wght@400;700&display=swap">
+<main>
+<h1>夜市撈金魚</h1>
+<div class="bar"><span>分數 <b id="score">0</b></span><span>剩餘紙網 <b id="nets">3</b></span><span>最高分 <b id="best">0</b></span></div>
+<div class="meter"><span>紙網耐久</span><div class="track"><div id="hp"></div></div></div>
+<div class="stage">
+<canvas id="c" tabindex="0" aria-label="金魚水盆"></canvas>
+<div class="panel" id="panel">
+<h2 id="ptitle">老闆，我要撈魚！</h2>
+<p id="ptext">按住畫面把紙網放進水裡，移到魚的下方後放開，就能撈起來。<br>紙泡水會變軟，移動太快破得更快，一次撈太多也會破。<br>紅金魚 1 分、黑出目金 3 分、黃金魚 8 分。<br>鍵盤：方向鍵移動，空白鍵下水或撈起。</p>
+<button id="go">開始撈魚</button>
+</div>
+</div>
+</main>
+<script>
+const $=id=>document.getElementById(id),cv=$('c'),g=cv.getContext('2d');
+const KINDS=[{p:1,c:'#ff5533',r:11,w:12,s:35},{p:3,c:'#1b1b24',r:15,w:24,s:45},{p:8,c:'#ffc83d',r:13,w:34,s:75}];
+let W=300,H=400,R=46,fish=[],score=0,nets=3,hp=100,playing=false,down=false,msgs=[],best=0,last=0;
+const net={x:150,y:300},aim={x:150,y:300},keys={};
+try{best=+localStorage.getItem('goldfish-best')||0}catch(e){}
+function resize(){const r=cv.getBoundingClientRect(),d=devicePixelRatio||1;W=r.width;H=r.height;cv.width=W*d;cv.height=H*d;g.setTransform(d,0,0,d,0,0);R=Math.max(34,Math.min(56,W*.12));
+for(const f of fish){f.x=Math.min(f.x,W-20);f.y=Math.min(f.y,H-20)}}
+function spawn(){const n=Math.random(),k=KINDS[n<.68?0:n<.9?1:2];return{k,x:20+Math.random()*(W-40),y:20+Math.random()*(H-40),a:Math.random()*7,t:Math.random()*7,v:k.s}}
+function hud(){$('score').textContent=score;$('nets').textContent=nets;$('best').textContent=best;$('hp').style.width=Math.max(0,hp)+'%';$('hp').style.background=hp<35?'var(--lantern)':'var(--paper)'}
+function say(t){msgs.push({t,x:net.x,y:net.y,life:1.2})}
+function tear(){nets--;down=false;say('紙破了！');if(nets<=0){end()}else hp=100;hud()}
+function end(){playing=false;hp=0;const rec=score>best;if(rec){best=score;try{localStorage.setItem('goldfish-best',best)}catch(e){}}
+$('ptitle').textContent=rec?'新紀錄！':'紙網用完了';$('ptext').textContent=`這次撈到 ${score} 分。`;$('go').textContent='再玩一次';$('panel').hidden=false;$('go').focus()}
+function dip(){if(playing)down=true}
+function lift(){if(!playing||!down)return;down=false;
+const got=fish.filter(f=>Math.hypot(f.x-net.x,f.y-net.y)<R-f.k.r*.4);if(!got.length)return;
+const load=got.reduce((s,f)=>s+f.k.w,0);
+if(load>=hp){tear();return}
+hp-=load;const pts=got.reduce((s,f)=>s+f.k.p,0);score+=pts;say('+'+pts);
+fish=fish.filter(f=>!got.includes(f));got.forEach(()=>fish.push(spawn()));hud()}
+function pos(e){const r=cv.getBoundingClientRect();aim.x=Math.max(0,Math.min(W,e.clientX-r.left));aim.y=Math.max(0,Math.min(H,e.clientY-r.top))}
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);pos(e);if(!down){net.x=aim.x;net.y=aim.y}dip()});
+cv.addEventListener('pointermove',pos);
+cv.addEventListener('pointerup',lift);
+cv.addEventListener('pointercancel',()=>down=false);
+addEventListener('keydown',e=>{if(!playing)return;if(e.code.startsWith('Arrow')){keys[e.code]=1;e.preventDefault()}if(e.code==='Space'){e.preventDefault();if(!e.repeat)down?lift():dip()}});
+addEventListener('keyup',e=>delete keys[e.code]);
+$('go').onclick=()=>{score=0;nets=3;hp=100;down=false;msgs=[];fish=Array.from({length:14},spawn);playing=true;$('panel').hidden=true;cv.focus();hud()};
+function step(dt){
+const kx=(keys.ArrowRight||0)-(keys.ArrowLeft||0),ky=(keys.ArrowDown||0)-(keys.ArrowUp||0);
+if(kx||ky){aim.x=Math.max(0,Math.min(W,aim.x+kx*220*dt));aim.y=Math.max(0,Math.min(H,aim.y+ky*220*dt))}
+const ox=net.x,oy=net.y,e=1-Math.exp(-18*dt);net.x+=(aim.x-net.x)*e;net.y+=(aim.y-net.y)*e;
+const speed=Math.hypot(net.x-ox,net.y-oy)/Math.max(dt,.001);
+if(playing&&down){hp-=(3+Math.min(speed,900)*.07)*dt;if(hp<=0)tear();else hud()}
+for(const f of fish){f.t+=dt*8;f.a+=(Math.random()-.5)*3*dt;let target=f.k.s;
+const dx=f.x-net.x,dy=f.y-net.y,d=Math.hypot(dx,dy);
+if(down&&d<R*1.8&&speed>60){f.a=Math.atan2(dy,dx);target=f.k.s*2.6}
+f.v+=(target-f.v)*Math.min(1,dt*4);f.x+=Math.cos(f.a)*f.v*dt;f.y+=Math.sin(f.a)*f.v*dt;
+const m=f.k.r+4;if(f.x<m||f.x>W-m){f.a=Math.PI-f.a;f.x=Math.max(m,Math.min(W-m,f.x))}if(f.y<m||f.y>H-m){f.a=-f.a;f.y=Math.max(m,Math.min(H-m,f.y))}}
+msgs.forEach(m=>{m.life-=dt;m.y-=30*dt});msgs=msgs.filter(m=>m.life>0)}
+function oval(x,y,a,b,c){g.fillStyle=c;g.beginPath();g.ellipse(x,y,a,b,0,0,7);g.fill()}
+function drawFish(f){const r=f.k.r,s=Math.sin(f.t)*r*.45;
+g.save();g.translate(f.x+6,f.y+9);g.rotate(f.a);oval(0,0,r*1.2,r*.6,'#00253d40');g.restore();
+g.save();g.translate(f.x,f.y);g.rotate(f.a);g.fillStyle=f.k.c;g.globalAlpha=.8;g.beginPath();g.moveTo(-r*.8,0);g.quadraticCurveTo(-r*1.5,-r*.5+s,-r*2,-r*.7+s);g.lineTo(-r*1.6,s);g.lineTo(-r*2,r*.7+s);g.quadraticCurveTo(-r*1.5,r*.5+s,-r*.8,0);g.fill();g.globalAlpha=1;
+oval(0,0,r,r*.6,f.k.c);
+for(const y of[-1,1]){const big=f.k.p===3;oval(r*.55,y*r*(big?.55:.3),r*(big?.28:.16),r*(big?.28:.16),'#fff');oval(r*.6,y*r*(big?.57:.3),r*.1,r*.1,'#000')}
+g.restore()}
+function drawNet(){g.save();g.translate(net.x,net.y);const s=down?1:1.15;if(!down)oval(14,22,R,R,'#00253d38');g.scale(s,s);
+g.lineCap='round';g.strokeStyle='#ff7fa8';g.lineWidth=11;g.beginPath();g.moveTo(R*.7,R*.7);g.lineTo(R*1.7,R*1.7);g.stroke();
+if(playing){oval(0,0,R,R,down?'#fff4dc55':'#fff4dccc');
+g.strokeStyle='#14425e';g.lineWidth=2;const holes=Math.floor((100-hp)/14);for(let i=0;i<holes;i++){const a=i*2.4,x=Math.cos(a)*R*.5,y=Math.sin(a)*R*.5;g.beginPath();g.moveTo(x-7,y-3);g.lineTo(x,y+2);g.lineTo(x+3,y-5);g.lineTo(x+8,y+4);g.stroke()}}
+g.strokeStyle='#ff7fa8';g.lineWidth=6;g.beginPath();g.arc(0,0,R,0,7);g.stroke();g.restore()}
+function draw(t){g.clearRect(0,0,W,H);g.strokeStyle='#ffffff1f';g.lineWidth=2;
+for(let i=0;i<7;i++){const x=W*((i*.37)%1),y=H*((i*.61+.1)%1),p=(t/3000+i/7)%1;g.globalAlpha=1-p;g.beginPath();g.arc(x,y,10+p*60,0,7);g.stroke()}g.globalAlpha=1;
+if(!down)fish.forEach(drawFish);if(down){drawNet();fish.forEach(drawFish)}else drawNet();
+g.textAlign='center';g.font='700 24px "Noto Sans TC",sans-serif';for(const m of msgs){g.globalAlpha=Math.min(1,m.life);g.lineWidth=4;g.strokeStyle='#161b2e';g.strokeText(m.t,m.x,m.y-R);g.fillStyle='#fff4dc';g.fillText(m.t,m.x,m.y-R)}g.globalAlpha=1}
+function loop(t){const dt=Math.min(.05,(t-last)/1000||0);last=t;step(dt);draw(t);requestAnimationFrame(loop)}
+new ResizeObserver(resize).observe(cv);resize();fish=Array.from({length:14},spawn);hud();requestAnimationFrame(loop);
+</script>
+
+</body></html>
